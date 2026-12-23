@@ -16,7 +16,8 @@ const fresh = () => ({
   v: 1,
   words: {},     // id → { added, src, n, ok, bad, s, last, hist, known?, t: [pt, en] }
   own: {},       // id → { id, pt, en, note } for words the user added
-  daily: { date: '', ids: [] },
+  daily: { date: '', ids: [] },  // the day's new words: offered, not yet in the library
+  picked: [],    // ids ticked in the library, to practise just those
   days: {},      // 'YYYY-MM-DD' → { n, ok, added }
   sessions: [],  // newest last: { t, set, title, modes, dir, n, ok }
   gen: {},       // generated sets (counting, clock, verbs) → { n, ok, recent }
@@ -110,9 +111,11 @@ function repair(stored) {
       if (isObject(g)) gen[key] = { n: count(g.n), ok: count(g.ok), recent: text(g.recent).replace(/[^01]/g, '').slice(-50) };
     }
   }
-  const state = { ...base, words, own, daily, days, sessions, gen, settings: settingsOf(stored.settings) };
+  const picked = Array.isArray(stored.picked) ? [...new Set(stored.picked.filter((id) => id && typeof id === 'string'))] : [];
+  const state = { ...base, words, own, daily, picked, days, sessions, gen, settings: settingsOf(stored.settings) };
   renamed(state);
   remember(state);
+  neverPractised(state);
   return state;
 }
 
@@ -126,6 +129,7 @@ function renamed(state) {
     if (!now || old.n > now.n) state.words[to] = old;
     delete state.words[from];
     state.daily.ids = state.daily.ids.map((id) => (id === from ? to : id));
+    state.picked = [...new Set(state.picked.map((id) => (id === from ? to : id)))];
   }
 }
 
@@ -135,6 +139,22 @@ function remember(state) {
   for (const [id, word] of Object.entries(state.words)) {
     const item = items.get(id) || state.own[id];
     if (item) word.t = [item.pt, item.en];
+  }
+}
+
+// A day's new words used to join the library the moment they arrived, practised or not.
+// Now a word joins when it is first practised or marked as known, so the ones that arrived
+// and were never practised leave the library: they come again as new words. The day they
+// arrived no longer counts them, so the count of words added stays the size of the library.
+function neverPractised(state) {
+  for (const [id, word] of Object.entries(state.words)) {
+    if (word.src !== 'daily' || word.n || word.known) continue;
+    delete state.words[id];
+    const key = dayKey(new Date(word.added));
+    const arrived = state.days[key];
+    if (arrived && arrived.added > 0) arrived.added--;
+    // A day on which nothing else happened is no longer a day in the log.
+    if (arrived && !arrived.added && !arrived.n) delete state.days[key];
   }
 }
 
@@ -193,7 +213,7 @@ function touch(id, src) {
 }
 
 // How well a word is known now, 0 to 1, or null before it has been practised or marked as
-// known. It fades by 1% for each day since it was last practised (lib/score.js).
+// known. It fades by 2% for each week since it was last practised (lib/score.js).
 export function scoreOf(id) {
   const word = state.words[id];
   if (!word || !(word.n || word.known)) return null;
@@ -203,7 +223,7 @@ export function scoreOf(id) {
 // An answer moves how well the word is known: +10% right, −15% wrong, from where it
 // stands today (after fading).
 export function record(id, ok) {
-  const word = touch(id, 'practice');
+  const word = touch(id, state.daily.ids.includes(id) ? 'daily' : 'practice');
   word.s = nextScore(scoreOf(id), ok);
   word.n++;
   if (ok) word.ok++; else word.bad++;
@@ -267,19 +287,19 @@ function pickNew(count, skip = []) {
   return picked;
 }
 
-// Once per calendar day: the next words not yet in the library join it.
+// Once per calendar day: the next words not yet in the library are the day's new words.
+// They are offered, not added: a word joins the library when it is first practised or
+// marked as known. So a day's words that were never practised come again the next day,
+// and days without practice add nothing.
 export function ensureDaily() {
   const key = dayKey();
   if (state.daily.date === key) return;
-  const ids = pickNew(state.settings.perDay);
-  state.daily = { date: key, ids };
-  ids.forEach((id) => touch(id, 'daily'));
+  state.daily = { date: key, ids: pickNew(state.settings.perDay) };
   save();
 }
 
 export function moreToday() {
-  const ids = pickNew(state.settings.perDay);
-  ids.forEach((id) => touch(id, 'daily'));
+  const ids = pickNew(state.settings.perDay, state.daily.ids);
   state.daily.ids.push(...ids);
   save();
   return ids.length;
@@ -291,14 +311,14 @@ export function knowToday(id) {
   const before = state.words[id] ? { ...state.words[id] } : null;
   const ids = state.daily.ids.slice();
   markKnown(id);
-  const [next] = pickNew(1);
-  state.daily.ids = state.daily.ids.flatMap((other) => (other !== id ? [other] : next ? [next] : []));
-  if (next) touch(next, 'daily');
+  const [next] = pickNew(1, ids);
+  state.daily.ids = ids.flatMap((other) => (other !== id ? [other] : next ? [next] : []));
   save();
   return () => {
-    if (before) state.words[id] = before; else delete state.words[id];
-    if (next && state.words[next] && !state.words[next].n && !state.words[next].known) {
-      delete state.words[next];
+    if (before) {
+      state.words[id] = before;
+    } else if (state.words[id]) {
+      delete state.words[id];
       day().added = Math.max(0, day().added - 1);
     }
     state.daily.ids = ids;
@@ -372,6 +392,7 @@ export function editOwn(id, { pt, en, note }) {
     state.words[nextId] = state.words[id];
     delete state.words[id];
     state.daily.ids = state.daily.ids.map((other) => (other === id ? nextId : other));
+    state.picked = state.picked.map((other) => (other === id ? nextId : other));
   }
   if (state.words[nextId]) state.words[nextId].t = [portuguese, meaning];
   ownRevision.n++;
@@ -387,6 +408,27 @@ export function removeWord(id) {
     ownRevision.n++;
   }
   state.daily.ids = state.daily.ids.filter((other) => other !== id);
+  state.picked = state.picked.filter((other) => other !== id);
+  save();
+}
+
+// ---- words picked in the library, to practise just those
+
+// The ticks are kept on the phone, so the same words can be practised again another day.
+export const pickedIds = computed(() => state.picked.filter((id) => state.words[id] && getItem(id)));
+
+export function togglePicked(id) {
+  state.picked = state.picked.includes(id) ? state.picked.filter((other) => other !== id) : [...state.picked, id];
+  save();
+}
+
+export function pickAll(ids) {
+  state.picked = [...new Set([...state.picked, ...ids])];
+  save();
+}
+
+export function clearPicked() {
+  state.picked = [];
   save();
 }
 
@@ -396,8 +438,11 @@ const libraryIds = () => Object.keys(state.words).filter(getItem);
 const practised = () => libraryIds().filter((id) => scoreOf(id) != null);
 const lastSeen = (id) => state.words[id].last || state.words[id].added;
 
-const weakest = () => libraryIds()
-  .filter((id) => state.words[id].bad > 0)
+// Every practised word, the one known least first: as it stands today, after fading, so
+// the order is the one the percentages show. Of two that stand alike, the one answered
+// wrong more often comes first. (It used to be "Most mistakes": only words answered wrong
+// at least once, which left out a weak word never got wrong.)
+const weakest = () => practised()
   .sort((a, b) => scoreOf(a) - scoreOf(b) || state.words[b].bad - state.words[a].bad);
 
 const longestAgo = () => libraryIds().sort((a, b) => lastSeen(a) - lastSeen(b));
@@ -419,11 +464,14 @@ function review() {
 
 export const LIBRARY_SETS = [
   { id: 'lib:review', title: 'Daily review', about: 'Your weakest words and those you have not seen for longest, up to 20.' },
-  { id: 'lib:weak', title: 'Most mistakes', about: 'The words you get wrong most, weakest first.' },
+  { id: 'lib:weak', title: 'Weakest words', about: 'The words you know least, weakest first.' },
   { id: 'lib:old', title: 'Longest since practised', about: 'The words you have not seen for the longest time.' },
-  { id: 'lib:all', title: 'Whole library, random', about: 'Any word you have met, in random order.' },
+  { id: 'lib:all', title: 'Whole library, random', about: 'Any word in your library, in random order.' },
   { id: 'lib:own', title: 'Words I added', about: 'The words you put in yourself.' },
+  { id: 'lib:picked', title: 'Words I picked', about: 'The words you ticked in your library.' },
 ];
+// The sets whose words are asked in any order; the others are asked from the top.
+const UNORDERED = ['lib:all', 'lib:own', 'lib:picked'];
 
 export function getSet(id) {
   if (id === 'today') {
@@ -435,8 +483,9 @@ export function getSet(id) {
       : id === 'lib:weak' ? weakest()
       : id === 'lib:old' ? longestAgo()
       : id === 'lib:own' ? libraryIds().filter((wordId) => state.own[wordId])
+      : id === 'lib:picked' ? pickedIds.value
       : libraryIds();
-    return { ...own, kind: 'list', ids, ordered: id !== 'lib:all' && id !== 'lib:own' };
+    return { ...own, kind: 'list', ids, ordered: !UNORDERED.includes(id) };
   }
   const group = groupsById[id];
   if (!group) return null;

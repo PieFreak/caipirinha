@@ -116,7 +116,8 @@ function erase() {
   <section class="tight">
     <h2>New words each day</h2>
     <Chips v-model="perDay" :options="PER_DAY" label="New words each day" />
-    <p class="hint">Applies from tomorrow. Today's page has a button for more.</p>
+    <p class="hint">Applies from tomorrow. Today's page has a button for more. A new word joins your library when you
+      first practise it; the ones you have not practised come again the next day.</p>
   </section>
 
   <section class="tight">

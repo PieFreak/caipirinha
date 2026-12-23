@@ -25,7 +25,7 @@ const source = computed({
   get: () => state.settings.source,
   set: (value) => { state.settings.source = value; save(); nothingLeft.value = false; },
 });
-const quick = computed(() => LIBRARY_SETS.filter((set) => !['lib:own', 'lib:review'].includes(set.id) && getSet(set.id).ids.length));
+const quick = computed(() => LIBRARY_SETS.filter((set) => !['lib:own', 'lib:review', 'lib:picked'].includes(set.id) && getSet(set.id).ids.length));
 
 // The greeting for the hour, as a Brazilian would give it.
 const hour = new Date().getHours();

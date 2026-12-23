@@ -7,7 +7,8 @@ and nothing you do in it leaves the device.
 - Practice by picking from four, typing, listening, or putting words in order, in either direction.
 - Groups: greetings, common phrases, days, months, the time, counting to a million,
   and the 1 000 most common words.
-- A library of every word you have met, shaded from red to green by how well you know it.
+- A library of every word you have practised or added, shaded from red to green by how well you know it.
+  Tick words in it to practise just those.
 - A log of your sessions and graphs of how you are doing.
 
 ## Putting it on an iPhone

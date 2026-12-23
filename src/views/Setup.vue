@@ -161,7 +161,10 @@ function start() {
     </section>
 
     <section v-if="shownWords.length">
-      <h2>Words</h2>
+      <div class="section-head">
+        <h2>Words</h2>
+        <router-link v-if="id === 'lib:picked'" :to="{ name: 'library', query: { pick: '1' } }" class="link">Change the words</router-link>
+      </div>
       <ul class="list">
         <WordRow v-for="wordId in shownWords" :id="wordId" :key="wordId" />
       </ul>

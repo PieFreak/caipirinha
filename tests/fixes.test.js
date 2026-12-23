@@ -57,15 +57,17 @@ test('text with nothing in it has no id and no tiles', () => {
   assert.equal(idOf('  Bom dia!  '), 'bom dia');
 });
 
-test('a word fades by 1% a day after it was last practised', () => {
+test('a word fades by 2% a week after it was last practised', () => {
   const DAY = 86400000;
   const now = Date.UTC(2026, 10, 21, 12);
   assert.equal(faded(1, now, now), 1);
-  assert.equal(faded(1, now - DAY * 0.9, now), 1, 'less than a day: no change');
-  assert.equal(faded(1, now - DAY, now), 0.99);
-  assert.equal(faded(1, now - DAY * 30, now), 0.7);
-  assert.equal(faded(0.2, now - DAY * 30, now), 0, 'never below 0%');
-  assert.equal(nextScore(faded(1, now - DAY * 30, now), true), 0.8, 'an answer counts from where it stands today');
+  assert.equal(faded(1, now - DAY * 6.9, now), 1, 'less than a week: no change');
+  assert.equal(faded(1, now - DAY * 7, now), 0.98);
+  assert.equal(faded(1, now - DAY * 13, now), 0.98, 'a week and six days is one week');
+  assert.equal(faded(1, now - DAY * 30, now), 0.92, 'four whole weeks');
+  assert.equal(faded(1, now - DAY * 365, now), 0, 'a year without it: 52 weeks, back to nothing');
+  assert.equal(faded(0.2, now - DAY * 7 * 15, now), 0, 'never below 0%');
+  assert.equal(nextScore(faded(1, now - DAY * 70, now), true), 0.9, 'an answer counts from where it stands today');
 });
 
 test('verbs: every verb has four forms in each tense, and the rules spell right', () => {

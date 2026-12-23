@@ -27,7 +27,7 @@ const bySection = sections.map((title) => ({ title, groups: groups.filter((group
       <SetRow v-for="set in mine" :id="set.id" :key="set.id" />
     </ul>
     <p v-else class="empty">
-      {{ librarySize ? 'Practise a few words first: then this shows what you get wrong and what you have not seen for a while.'
+      {{ librarySize ? 'Practise a few words first: then this shows what you know least and what you have not seen for a while.'
         : 'Your library is empty. Every word you practise below joins it.' }}
     </p>
   </section>

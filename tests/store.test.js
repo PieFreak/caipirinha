@@ -75,9 +75,90 @@ test('"I know this" puts a word at 100%, and on Today it brings another new word
   assert.equal(store.scoreOf(first), 1);
   assert.equal(store.state.daily.ids.includes(first), false);
   assert.equal(store.state.daily.ids.length, 5, 'another word took its place');
+  assert.equal(new Set(store.state.daily.ids).size, 5, 'and it is not one already offered');
+  assert.equal(store.librarySize.value, 1, 'only the known word joined the library');
   undo();
   assert.equal(store.state.daily.ids[0], first);
   assert.equal(store.scoreOf(first), null, 'undone');
+  assert.equal(store.librarySize.value, 0);
+  assert.equal(store.state.days[store.dayKey()].added, 0);
+});
+
+test("the day's new words join the library when practised, and come again until they are", () => {
+  store.resetAll();
+  store.ensureDaily();
+  const first = store.state.daily.ids.slice();
+  assert.equal(first.length, 5);
+  assert.equal(store.librarySize.value, 0, 'offered, not added');
+  // A week without practice: the same five words each day, and an empty library.
+  for (let day = 0; day < 7; day++) {
+    store.state.daily.date = '2000-01-01';
+    store.ensureDaily();
+    assert.deepEqual(store.state.daily.ids, first);
+  }
+  assert.equal(store.librarySize.value, 0);
+  // One is practised: it joins, and the next day brings one new word in its place.
+  store.record(first[0], true);
+  assert.equal(store.librarySize.value, 1);
+  assert.equal(store.state.words[first[0]].src, 'daily');
+  store.state.daily.date = '2000-01-01';
+  store.ensureDaily();
+  assert.deepEqual(store.state.daily.ids.slice(0, 4), first.slice(1), 'the four not practised come again');
+  assert.equal(store.state.daily.ids.length, 5);
+  assert.equal(store.state.daily.ids.includes(first[0]), false);
+  // "5 more" gives words not offered yet, and adds none to the library either.
+  assert.equal(store.moreToday(), 5);
+  assert.equal(new Set(store.state.daily.ids).size, 10);
+  assert.equal(store.librarySize.value, 1);
+  assert.equal(store.state.days[store.dayKey()].added, 1);
+  assert.equal(store.getSet('today').ids.length, 10, 'all of them can be practised');
+});
+
+test('words that arrived before this rule and were never practised leave the library', () => {
+  const then = new Date(2026, 10, 30, 12).getTime();
+  const key = store.dayKey(new Date(then));
+  const repaired = store.repairForTest({
+    words: {
+      olá: { src: 'daily', added: then, n: 0 },
+      oi: { src: 'daily', added: then, n: 2, ok: 1, bad: 1, s: 0.1, last: then },
+      'bom dia': { src: 'daily', added: then, n: 0, s: 1, known: then },
+      'boa tarde': { src: 'own', added: then, n: 0 },
+      'boa noite': { added: then, n: 0 },
+    },
+    daily: { date: key, ids: ['olá', 'oi'] },
+    days: { [key]: { n: 2, ok: 1, added: 5 } },
+  });
+  const idle = store.repairForTest({ words: { olá: { src: 'daily', added: then, n: 0 } }, days: { [key]: { n: 0, ok: 0, added: 1 } } });
+  assert.deepEqual(idle.days, {}, 'a day on which nothing else happened leaves the log');
+  assert.deepEqual(Object.keys(repaired.words).sort(), ['boa noite', 'boa tarde', 'bom dia', 'oi'],
+    'practised, marked as known, added by hand, or of unknown origin: all stay');
+  assert.equal(repaired.days[key].added, 4, 'the day it arrived no longer counts it');
+  assert.deepEqual(repaired.daily.ids, ['olá', 'oi'], 'it is still offered as a new word');
+  assert.deepEqual(store.repairForTest(repaired).words, repaired.words, 'a second pass changes nothing');
+});
+
+test('words ticked in the library make a set of their own, kept on the phone', async () => {
+  const { buildSession } = await import('../src/lib/session.js');
+  store.resetAll();
+  for (const id of ['olá', 'oi', 'bom dia', 'boa tarde']) store.record(id, true);
+  store.togglePicked('oi');
+  store.togglePicked('olá');
+  store.togglePicked('olá');
+  store.pickAll(['bom dia', 'oi']);
+  const set = store.getSet('lib:picked');
+  assert.deepEqual(set.ids, ['oi', 'bom dia'], 'ticked twice is unticked; a word is never there twice');
+  assert.equal(set.ordered, false, 'asked in any order');
+  const session = buildSession('lib:picked', { modes: ['choose', 'type'], dir: 'both', length: 0 });
+  assert.deepEqual(session.queue.map((question) => question.id).sort(), ['bom dia', 'oi'], 'a session asks just those');
+  assert.equal(session.title, 'Words I picked');
+  const reloaded = store.repairForTest(JSON.parse(store.exportData()).state);
+  assert.deepEqual(reloaded.picked, ['oi', 'bom dia'], 'in a backup, and after the app is opened again');
+  assert.deepEqual(store.repairForTest({ picked: ['a', 'a', 7, ''] }).picked, ['a']);
+  assert.deepEqual(store.repairForTest({ picked: 'x' }).picked, []);
+  store.removeWord('oi');
+  assert.deepEqual(store.pickedIds.value, ['bom dia'], 'a word taken out of the library is no longer picked');
+  store.clearPicked();
+  assert.equal(store.getSet('lib:picked').ids.length, 0);
 });
 
 test('the daily review takes the weakest and the longest unseen, at most 20, none seen today', () => {
@@ -90,6 +171,26 @@ test('the daily review takes the weakest and the longest unseen, at most 20, non
   assert.equal(set.ids[0], 'oi', 'the weakest first');
   assert.equal(set.ids.length, 4);
   assert.equal(store.getSet('lib:review').ids.length <= store.REVIEW_SIZE, true);
+});
+
+test('"Weakest words" is every practised word, the least known today first', () => {
+  store.resetAll();
+  store.addOwn({ pt: 'cafuné', en: 'caress' });                  // in the library, never practised
+  store.record('olá', true);                                     // 10%, never wrong
+  for (let i = 0; i < 5; i++) store.record('oi', true);
+  store.record('oi', false);                                     // 35%, one mistake
+  for (let i = 0; i < 3; i++) store.record('bom dia', true);     // 30%, never wrong
+  for (const ok of [true, false, true]) store.record('boa noite', ok);  // 10%, one mistake
+  store.markKnown('boa tarde');                                  // 100%
+  const set = store.getSet('lib:weak');
+  assert.equal(set.title, 'Weakest words');
+  assert.deepEqual(set.ids, ['boa noite', 'olá', 'bom dia', 'oi', 'boa tarde'],
+    'by score, never wrong or not; a tie goes to the one answered wrong more; never practised is not in it');
+  assert.equal(set.ordered, true, 'a share of it is its weakest part');
+  // A word left alone fades by 2% a week: what counts is where it stands today.
+  store.state.words.oi.last -= 15 * 7 * 86400000;
+  assert.equal(Math.round(store.scoreOf('oi') * 100), 5);
+  assert.equal(store.getSet('lib:weak').ids[0], 'oi');
 });
 
 test('restoring a backup can be undone', () => {

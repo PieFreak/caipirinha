@@ -374,6 +374,32 @@ section.tight { gap: 10px; }
 .word-row::before { content: ""; align-self: stretch; width: 6px; flex: none; margin: -9px 6px -9px 0; background: var(--shade); }
 .word-row .speak { background: none; color: var(--accent-ink); }
 
+/* Picking words in the library: the row is one tick box, with the same box as a ticked chip. */
+.word-pick {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: var(--tap);
+  /* It fills the row to its edges, so a tap anywhere on the row ticks it. */
+  align-self: stretch; margin: -9px -12px -9px 0; padding: 9px 12px 9px 6px;
+  border: 0; background: none; text-align: left;
+}
+.word-pick:focus-visible { outline-offset: -3px; }
+.word-pick .box {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none;
+  border: 1.5px solid var(--unknown); border-radius: 8px; background: var(--surface);
+}
+.word-row.picked .box { border-color: var(--yellow); background: var(--yellow); color: #0f4c4c; }
+.pick-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; min-height: var(--tap); }
+.pick-line .hint { flex: 1; min-width: 12ch; }
+.pick-count { flex: 1; min-width: 0; font-size: 0.8824rem; font-weight: 650; }
+.link:disabled { opacity: 0.4; text-decoration: none; }
+/* The bar that follows the picking: it stays above the tab bar while the list scrolls. */
+.pick-bar {
+  position: sticky; bottom: calc(env(safe-area-inset-bottom) + 88px); z-index: 2;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+  padding: 8px 8px 8px 16px; border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow), 0 0 0 1px var(--line);
+}
+.pick-bar .link { min-height: var(--tap); padding: 0 6px; }
+
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 4px; background: var(--shade); vertical-align: -1px; }
 .legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.7647rem; color: var(--muted); }
 /* The scale itself, from weak to well known. */

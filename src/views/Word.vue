@@ -99,7 +99,7 @@ function saveEdit() {
         <span class="meter" aria-hidden="true"><span :style="{ width: (score || 0) * 100 + '%' }"></span></span>
       </div>
       <p class="hint">
-        A right answer adds 10%, a wrong one takes off 15%, and it fades by 1% a day you don't practise it.
+        A right answer adds 10%, a wrong one takes off 15%, and it fades by 2% for each week you don't practise it.
         <template v-if="faded">It was at {{ Math.round(word.s * 100) }}% when you last practised it.</template>
       </p>
       <button v-if="score == null || score < 1" type="button" class="btn wide" @click="markKnown(current)">I know this</button>

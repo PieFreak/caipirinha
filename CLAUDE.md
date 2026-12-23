@@ -54,8 +54,9 @@ The name is the owner's choice (2026-11-21); the GitHub repository is named the 
   - An accent that makes another word ("avô" for "avó", "esta" for "está", "e" for "é") gets one retry with a hint,
     then counts as wrong. A plain missing accent stays a slip ("voce").
   - Three o'clock may be typed "3". Every question has "I don't know".
-- **Scores fade** by 1% for each whole day since a word was last practised (`faded` in `src/lib/score.js`, the
-  owner's number); an answer counts from the faded score. "I know this" puts a word at 100% (on Today it also
+- **Scores fade** by 2% for each whole week since a word was last practised (`faded` in `src/lib/score.js`; the
+  owner's number, 2026-12-23: it was 1% for each whole day before). Nothing is lost in the first six days.
+  An answer counts from the faded score. "I know this" puts a word at 100% (on Today it also
   brings another new word, with Undo).
 - **Today's header** (the owner chose design "1 · Lime" of four, 2026-11-22, after finding the dark teal header
   too strong and "a bit messy"): pale lime ground, palm leaves and a lime slice on the right, the greeting, the
@@ -82,6 +83,21 @@ The name is the owner's choice (2026-11-21); the GitHub repository is named the 
   `lang="pt-BR"`; each page sets the title and moves focus to its heading; tap targets are 44 px.
 - **On a computer**: 1–4 choose, 1–9 place word tiles, Backspace takes one back, Enter checks or moves on,
   R replays, ? gives up, Esc ends; on flashcards Space turns over and the arrows move.
+- **New words are offered, not added** (the owner, 2026-12-23: a week of opening the app without practising had
+  put 21 to 35 unpractised words in the library): the day's new words join the library when they are first
+  practised or marked as known, not when they arrive (`ensureDaily` in `src/store.js` only lists them). A day's
+  words that were never practised come again the next day, so days without practice add nothing. Flashcards
+  record nothing, so they add no word either. Words that arrived before this rule and were never practised leave
+  the library when the app loads (`neverPractised`) and come back as new words; words the owner added stay.
+- **Picking words to practise** (the owner, 2026-12-23): Library › "Pick words to practise" turns every row into
+  a tick box, with a bar above the tab bar (count, Clear, Done, Practise). The ticks are kept on the phone
+  (`state.picked`) and are the set "Words I picked" (`lib:picked`), listed under Practise › My library too and
+  asked in random order. With a search typed, every match can be ticked at once.
+- **"Weakest" means one thing** (the owner, 2026-12-23, after asking whether "Most mistakes" was the weakest
+  words: it was not): the set is "Weakest words" (`lib:weak`), every practised word in order of how well it is
+  known today, after fading, lowest first; the number of wrong answers only settles a tie. The library's
+  "Weakest" order uses the same number, the one each row shows. Before, the set held only words answered wrong
+  at least once, and the library sorted by the score at the last practice, without the fade.
 - Not built, because they break the rules above: an AI conversation partner, reminders sent by the app.
 
 ## Where it lives
